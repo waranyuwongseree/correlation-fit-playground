@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Correlation and Goodness of Fit — Playground</title>
+<link rel="stylesheet" href="pg_style.css">
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<script src="vendor/katex/katex.min.js"></script>
+<style>
+  html,body{overflow-y:auto;overflow-x:hidden}
+  .wrap{max-width:1140px;padding:10px 18px}
+  h1{font-size:18px;margin:0 0 4px;color:var(--navy);text-align:left}
+  h1 .katex-display{text-align:left;margin:0}
+  .tabs{margin-bottom:6px}
+  .layout{display:grid;gap:14px 18px;align-items:start;
+    grid-template-columns:minmax(0,1fr) 420px;
+    grid-template-areas:"graph controls" "graph eqs"}
+  .gbox{grid-area:graph;min-width:0}
+  .panel{grid-area:controls}
+  .eqbox{grid-area:eqs;align-self:start}
+  @media(max-width:1000px){
+    .layout{grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+      grid-template-areas:"graph graph" "controls eqs"}}
+  @media(max-width:640px){
+    html,body{overflow:auto}
+    .layout{grid-template-columns:1fr;grid-template-areas:"graph" "controls" "eqs"}}
+  .panel{padding:0;background:transparent;border:none}
+  .drow{display:flex;align-items:center;gap:10px;margin:6px 0}
+  .drow input[type=range]{flex:1;width:auto;min-width:0;margin:0}
+  .dlab{width:26px;flex:none;text-align:center;font-size:14px;color:#475569}
+  .num{flex:none;width:52px;font-size:13px;padding:4px 6px;border:1px solid var(--line);border-radius:7px;text-align:right;background:#fff}
+  .row .primary{width:100%}
+  .ctrl{margin-bottom:6px}
+  .ctrl>.kl{display:block;font-size:13px;font-weight:600;margin-bottom:3px}
+  .plotwrap{position:relative}
+  .axlab{position:absolute;color:#475569;pointer-events:none;font-size:15px}
+  .qlab{position:absolute;pointer-events:none;font-size:15px;line-height:1.15;background:rgba(255,255,255,.78);border-radius:5px;padding:2px 6px;transform:translate(-50%,-50%);display:none;white-space:nowrap}
+  .qlab .katex{font-size:1em}
+  .qlab .katex-display{margin:0;text-align:center}
+  .eq{padding:2px 4px 0;margin-top:2px;text-align:left}
+  .crow{margin:2px 0}
+  .crow .lbl{display:block;font-size:10.5px;color:var(--muted);margin-bottom:0}
+  .crow .lbl:empty{display:none}
+  .crow .lbl .katex{font-size:1em}
+  .crow .eqn{display:block;padding-left:2px;overflow-x:auto}
+  .crow .eqn .katex-display{text-align:left;margin:0}
+  .eqtex{font-size:15px;color:#1e293b}
+  .legend{margin-top:6px}
+  .seg{width:100%}.seg button{flex:1}
+  .chk{display:flex;align-items:center;gap:7px;font-size:13px;margin:5px 0;cursor:pointer}
+  canvas{display:block}
+</style>
+</head>
+<body>
+<h2 class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden">Regression metrics playground: one scatter shown as areas — correlation r, RMSE, and the coefficient of determination R², with the fitted line equation, every label rendered as math.</h2>
+<div class="wrap">
+  <h1 id="title"></h1>
+  <div class="tabs" id="tabs"></div>
+
+  <div class="layout">
+    <div class="gbox">
+      <div class="plotwrap">
+        <canvas id="plot"></canvas>
+        <span class="axlab" id="lbl1"></span>
+        <span class="axlab" id="lbl2"></span>
+        <span class="qlab" id="q1"></span><span class="qlab" id="q2"></span>
+        <span class="qlab" id="q3"></span><span class="qlab" id="q4"></span>
+      </div>
+      <div class="legend" id="legend"></div>
+    </div>
+
+    <div class="panel">
+      <div class="ctrl"><span class="kl" data-tex="\text{Relationship}"></span>
+        <div class="seg" id="shapeSeg"><button data-s="linear" class="on"></button><button data-s="curved"></button></div>
+      </div>
+      <div class="drow" id="c-rho"><span class="dlab" id="lblR"></span>
+        <input type="range" id="strength" min="-100" max="100" value="75" step="1">
+        <input type="text" class="num" id="numR" inputmode="decimal"></div>
+      <div class="drow"><span class="dlab" id="lblN"></span>
+        <input type="range" id="n" min="8" max="40" value="22" step="1">
+        <input type="text" class="num" id="numN" inputmode="numeric"></div>
+      <label class="chk"><input type="checkbox" id="out"> <span class="kl" data-tex="\text{outlier}"></span></label>
+      <div class="ctrl" id="c-vshow"><span class="kl" data-tex="\text{Show variance}"></span>
+        <div class="seg" id="vshow"><button data-v="both"></button><button data-v="tot" class="on"></button><button data-v="res"></button><button data-v="none"></button></div>
+      </div>
+      <div class="row"><button class="primary" id="regen"></button></div>
+    </div>
+
+    <div class="eq eqbox">
+      <div class="crow"><span class="lbl" id="eqlab"></span><span class="eqn eqtex" id="eqtex"></span></div>
+      <div class="crow" id="row3"><span class="lbl" id="eqlab3"></span><span class="eqn eqtex" id="eqtex3"></span></div>
+      <div class="crow" id="modelrow"><span class="lbl" id="modellab"></span><span class="eqn eqtex" id="eqmodel"></span></div>
+    </div>
+  </div>
+</div>
+
+<script src="pg_engine.js"></script>
+<script>
+(function(){
+  const cv=document.getElementById('plot');
+  const strengthEl=document.getElementById('strength'), nEl=document.getElementById('n'),
+        outEl=document.getElementById('out'), vshow=document.getElementById('vshow'), shapeSeg=document.getElementById('shapeSeg');
+  const legend=document.getElementById('legend'),
+        eqtex=document.getElementById('eqtex'), eqtex3=document.getElementById('eqtex3'), eqmodel=document.getElementById('eqmodel'),
+        lbl1=document.getElementById('lbl1'), lbl2=document.getElementById('lbl2'),
+        q1=document.getElementById('q1'), q2=document.getElementById('q2'), q3=document.getElementById('q3'), q4=document.getElementById('q4');
+  const COL={data:'#b5462e', line:'#2f6df6', mean:'#94a3b8', pos:'31,157,99', neg:'212,121,27', tot:'217,119,6', res:'47,109,246'};
+  let plot, pts=[], seed=3, curTab=0, vMode='tot', shapeMode='linear';
+
+  function K(tex,el){ try{ if(window.katex) katex.render(tex,el,{throwOnError:false,displayMode:true}); else el.textContent=tex; }catch(e){ el.textContent=tex; } }
+  function Kin(tex,el){ try{ if(window.katex) katex.render(tex,el,{throwOnError:false,displayMode:false}); else el.textContent=tex; }catch(e){ el.textContent=tex; } }
+  function kx(tex){ try{ return window.katex?katex.renderToString(tex,{throwOnError:false}):tex; }catch(e){ return tex; } }
+
+  let s=3; function reseed(x){s=x>>>0;} function rng(){let t=s+=0x6D2B79F5;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296;}
+  function gauss(){let u=Math.max(1e-9,rng()),v=rng();return Math.sqrt(-2*Math.log(u))*Math.cos(6.2831853*v);}
+  function relayout(){ const box=cv.parentElement, w=Math.max(260, box.clientWidth||640);
+    const h=Math.max(220, Math.min(430, Math.round(w*0.62)));
+    plot=PG.fitPlot(cv,{X0:-2.7,X1:2.7,Y0:-2.7,Y1:2.7,margin:30,height:h}); }
+
+  function gen(){ reseed(seed); const N=+nEl.value; pts=[];
+    if(shapeMode==='linear'){ const r=+strengthEl.value/100, k=Math.sqrt(Math.max(0,1-r*r));
+      // draw x and noise, then make the SAMPLE correlation equal r exactly:
+      // center both, orthogonalize noise against x (Gram-Schmidt), standardize each.
+      let xs=[], es=[]; for(let i=0;i<N;i++){ xs.push(gauss()); es.push(gauss()); }
+      const mean=a=>a.reduce((s,v)=>s+v,0)/(a.length||1);
+      let mx=mean(xs), me=mean(es); xs=xs.map(v=>v-mx); es=es.map(v=>v-me);
+      let xx=xs.reduce((s,v)=>s+v*v,0)||1, xe=0; for(let i=0;i<N;i++) xe+=xs[i]*es[i];
+      const beta=xe/xx; let ep=es.map((v,i)=>v-beta*xs[i]);
+      const sd=a=>Math.sqrt(a.reduce((s,v)=>s+v*v,0)/(a.length||1))||1;
+      const sx=sd(xs), se=sd(ep);
+      for(let i=0;i<N;i++){ const X=xs[i]/sx, E=ep[i]/se; pts.push({x:X, y:r*X+k*E}); }
+    } else {
+      // curved: keep x and y inside the plot window so squares never overflow; exactly N points
+      const mean=a=>a.reduce((s,v)=>s+v,0)/(a.length||1), sd=a=>Math.sqrt(a.reduce((s,v)=>s+v*v,0)/(a.length||1))||1;
+      let xs=[]; for(let i=0;i<N;i++) xs.push(gauss());
+      const mx=mean(xs); xs=xs.map(v=>v-mx); const sx=sd(xs);
+      xs=xs.map(v=>Math.max(-2.3,Math.min(2.3, v/sx*1.4)));     // bounded spread
+      let ys=xs.map(v=>0.6*v*v + 0.32*gauss());
+      const my=mean(ys); ys=ys.map(v=>v-my);                    // center on 0
+      const mab=Math.max(1e-9,...ys.map(Math.abs)), sc=Math.min(1,2.3/mab);
+      ys=ys.map(v=>v*sc);                                       // scale to fit window (affine → R²=r² preserved)
+      for(let i=0;i<N;i++) pts.push({x:xs[i],y:ys[i]});
+    }
+    if(outEl.checked && pts.length) pts[pts.length-1]={x:2.4, y:-2.3, _out:true};
+    render();
+  }
+
+  function stats(){
+    const n=pts.length||1; let mx=0,my=0; for(const p of pts){mx+=p.x;my+=p.y;} mx/=n; my/=n;
+    let sxy=0,sxx=0,syy=0; for(const p of pts){const dx=p.x-mx,dy=p.y-my; sxy+=dx*dy; sxx+=dx*dx; syy+=dy*dy;}
+    const r=(sxx*syy<1e-12)?0:sxy/Math.sqrt(sxx*syy);
+    const m=PG.fit.poly(pts,{degree:1});
+    let ssr=0; for(const p of pts){const e=p.y-m.predict(p.x); ssr+=e*e;}
+    const sst=syy, r2=sst<1e-12?0:1-ssr/sst;
+    const rmse=Math.sqrt(ssr/n), mae=pts.reduce((a,p)=>a+Math.abs(p.y-m.predict(p.x)),0)/n;
+    return {n,mx,my,sxy,sxx,syy,r,m,ssr,sst,r2,rmse,mae};
+  }
+  function setLegend(items){ legend.innerHTML=items.map(it=>'<span><i style="background:'+it[0]+(it[2]?';width:12px;height:12px;border-radius:2px':'')+'"></i>'+kx(it[1])+'</span>').join(''); }
+  function clampY(y){ return Math.max(plot.Y0,Math.min(plot.Y1,y)); }
+  function dash(x0,y0,x1,y1,col){ const c=plot.ctx; c.save(); c.strokeStyle=col; c.lineWidth=1.4; c.setLineDash([5,4]); c.beginPath(); c.moveTo(plot.px(x0),plot.py(y0)); c.lineTo(plot.px(x1),plot.py(y1)); c.stroke(); c.restore(); }
+  function drawAxes(){ const c=plot.ctx; c.strokeStyle='rgba(128,128,128,0.4)'; c.lineWidth=1; c.beginPath(); c.moveTo(plot.px(plot.X0),plot.py(0)); c.lineTo(plot.px(plot.X1),plot.py(0)); c.moveTo(plot.px(0),plot.py(plot.Y0)); c.lineTo(plot.px(0),plot.py(plot.Y1)); c.stroke(); }
+  function drawPts(){ const c=plot.ctx; for(const p of pts){ const R=p._out?6:4.4; c.fillStyle=p._out?'#7c3aed':COL.data; c.beginPath(); c.arc(plot.px(p.x),plot.py(clampY(p.y)),R,0,7); c.fill(); c.strokeStyle='#fff'; c.lineWidth=1.4; c.stroke(); } }
+  function squares(predict,rgb,a){ const c=plot.ctx; c.fillStyle='rgba('+rgb+','+a+')'; c.strokeStyle='rgba('+rgb+',0.5)'; c.lineWidth=1;
+    for(const p of pts){ const sx=plot.px(p.x), syD=plot.py(clampY(p.y)), syP=plot.py(clampY(predict(p.x))), side=Math.abs(syD-syP);
+      c.fillRect(sx,Math.min(syD,syP),side,side); c.strokeRect(sx,Math.min(syD,syP),side,side); } }
+  // KaTeX axis/mean labels overlaid on the canvas
+  function setLab(el,tex,X,Y,dx,dy){ Kin(tex,el); el.style.left=(plot.px(X)+dx)+'px'; el.style.top=(plot.py(Y)+dy)+'px'; el.style.display=''; }
+  function setQ(el,tex,X,Y,col){ K(tex,el); el.style.left=plot.px(X)+'px'; el.style.top=plot.py(Y)+'px'; el.style.color=col; el.style.display='block'; }
+  function hideQ(){ [q1,q2,q3,q4].forEach(e=>{ if(e) e.style.display='none'; }); }
+
+  /* ---- Pearson correlation coefficient (r) ---- */
+  function rCorr(S){
+    const c=plot.ctx; plot.clear(); drawAxes();
+    for(const p of pts){ const contrib=(p.x-S.mx)*(p.y-S.my), rgb=contrib>=0?COL.pos:COL.neg;
+      const x0=plot.px(S.mx),x1=plot.px(p.x),y0=plot.py(clampY(S.my)),y1=plot.py(clampY(p.y));
+      const X=Math.min(x0,x1),Y=Math.min(y0,y1),W=Math.abs(x1-x0),H=Math.abs(y1-y0);
+      c.fillStyle='rgba('+rgb+',0.14)'; c.fillRect(X,Y,W,H);
+      c.strokeStyle='rgba('+rgb+',0.4)'; c.lineWidth=1; c.strokeRect(X,Y,W,H);
+    }
+    dash(S.mx,plot.Y0,S.mx,plot.Y1,COL.mean); dash(plot.X0,S.my,plot.X1,S.my,COL.mean);
+    PG.draw.curve(plot,S.m.predict,{color:COL.line,width:2.2});
+    drawPts();
+    setLab(lbl1,'\\bar x',S.mx,plot.Y1,4,0); setLab(lbl2,'\\bar y',plot.X0,S.my,4,-20);
+    { const g=0.84, GP='#1f9d63', GN='#d4791b', NT='#334155';
+      const L=(sx,sy)=>'\\begin{aligned} \\textcolor{'+(sx>0?GP:GN)+'}{x-\\bar x'+(sx>0?'>0':'<0')+'}&\\\\ \\textcolor{'+(sy>0?GP:GN)+'}{y-\\bar y'+(sy>0?'>0':'<0')+'}& \\end{aligned}';
+      setQ(q1,L(1,1),   S.mx+g*(plot.X1-S.mx), S.my+g*(plot.Y1-S.my), NT);
+      setQ(q2,L(-1,1),  S.mx+g*(plot.X0-S.mx), S.my+g*(plot.Y1-S.my), NT);
+      setQ(q3,L(-1,-1), S.mx+g*(plot.X0-S.mx), S.my+g*(plot.Y0-S.my), NT);
+      setQ(q4,L(1,-1),  S.mx+g*(plot.X1-S.mx), S.my+g*(plot.Y0-S.my), NT); }
+    setLegend([['rgba('+COL.pos+',.65)','(x-\\bar x)(y-\\bar y)>0:\\ \\text{raises } r',true],['rgba('+COL.neg+',.65)','(x-\\bar x)(y-\\bar y)<0:\\ \\text{lowers } r',true]]);
+    const SXY='\\textcolor{#2f6df6}{\\sum_i(x_i-\\bar x)(y_i-\\bar y)}';
+    const a=S.m.weights[0]||0, b=S.m.weights[1]||0;
+    K('\\begin{aligned}'
+      +'\\mathrm{cov}(x,y)&=\\tfrac{1}{n}\\,'+SXY+'='+(S.sxy/S.n).toFixed(2)+'\\\\[2pt]'
+      +'r&=\\dfrac{'+SXY+'}{\\sqrt{\\sum_i(x_i-\\bar x)^2}\\,\\sqrt{\\sum_i(y_i-\\bar y)^2}}='+S.r.toFixed(2)+'\\\\[2pt]'
+      +'w_1&=\\dfrac{'+SXY+'}{\\sum_i(x_i-\\bar x)^2}='+b.toFixed(2)+'\\\\[2pt]'
+      +'\\hat y&=w_0+w_1x='+a.toFixed(2)+(b>=0?'+':'')+b.toFixed(2)+'x'
+      +'\\end{aligned}', eqtex);
+    document.getElementById('eqlab').innerHTML='';
+    document.getElementById('row3').style.display='none'; document.getElementById('modelrow').style.display='none';
+  }
+
+  /* ---- Goodness of fit: SSE → SST → R² (merged) ---- */
+  function rFit(S){
+    plot.clear(); drawAxes(); hideQ();
+    dash(plot.X0,S.my,plot.X1,S.my,COL.mean);
+    if(vMode==='tot'||vMode==='both') squares(()=>S.my, COL.tot, 0.22);
+    if(vMode==='res'||vMode==='both') squares(S.m.predict, COL.res, 0.16);
+    PG.draw.curve(plot,S.m.predict,{color:COL.line,width:2.5});
+    drawPts();
+    setLab(lbl1,'\\bar y',plot.X0,S.my,4,-20); setLab(lbl2,'x',plot.X1,0,-12,4);
+    setLegend([[COL.line,'\\hat y',false],['rgba('+COL.res+',.4)','(y_i-\\hat y_i)^2',true],['rgba('+COL.tot+',.55)','(y_i-\\bar y)^2',true]]);
+    const a=S.m.weights[0]||0, b=S.m.weights[1]||0;
+    K('\\begin{aligned}'
+      +'\\textcolor{#2f6df6}{\\mathrm{SSE}}&=\\textcolor{#2f6df6}{\\sum_i(y_i-\\hat y_i)^2}='+S.ssr.toFixed(2)+'\\\\[2pt]'
+      +'\\textcolor{#d97706}{\\mathrm{SST}}&=\\textcolor{#d97706}{\\sum_i(y_i-\\bar y)^2}='+S.sst.toFixed(2)+'\\\\[2pt]'
+      +'R^2&=1-\\dfrac{\\textcolor{#2f6df6}{\\mathrm{SSE}}}{\\textcolor{#d97706}{\\mathrm{SST}}}='+S.r2.toFixed(2)+'=r^2\\\\[2pt]'
+      +'\\hat y&=w_0+w_1x='+a.toFixed(2)+(b>=0?'+':'')+b.toFixed(2)+'x'
+      +'\\end{aligned}', eqtex);
+    document.getElementById('eqlab').innerHTML='';
+    document.getElementById('row3').style.display='none'; document.getElementById('modelrow').style.display='none';
+  }
+
+  const TABS=[
+    {tex:'\\text{Correlation coefficient }(r)', fn:rCorr},
+    {tex:'\\text{Goodness of fit }(\\mathrm{SSE},\\,R^2)', fn:rFit},
+  ];
+  function render(){ try{ if(!plot) relayout(); const S=stats(); TABS[curTab].fn(S); }
+    catch(e){ const c=cv.getContext('2d'); c.fillStyle='#b91c1c'; c.font='12px sans-serif'; c.fillText('err: '+e.message,10,20); } }
+
+  function applyTab(k){ curTab=k;
+    document.querySelectorAll('.tabbtn').forEach((b,i)=>b.className='tabbtn'+(i===k?' on':''));
+    document.getElementById('c-vshow').style.display=(k===1)?'block':'none';
+    render();
+  }
+  const tb=document.getElementById('tabs');
+  TABS.forEach((t,i)=>{const b=document.createElement('button');b.className='tabbtn';b.innerHTML=kx(t.tex);b.onclick=()=>applyTab(i);tb.appendChild(b);});
+
+  const numR=document.getElementById('numR'), numN=document.getElementById('numN');
+  function syncStrength(){ numR.value=(+strengthEl.value/100).toFixed(2); }
+  function syncN(){ numN.value=nEl.value; }
+
+  // shape toggle (Linear / Curved) — KaTeX labels
+  const SHAPE={linear:'\\text{Linear}', curved:'\\text{Curved}'};
+  shapeSeg.querySelectorAll('button').forEach(b=>{ b.innerHTML=kx(SHAPE[b.dataset.s]);
+    b.onclick=()=>{ shapeMode=b.dataset.s; shapeSeg.querySelectorAll('button').forEach(x=>x.className=x===b?'on':'');
+      document.getElementById('c-rho').style.display=(shapeMode==='linear')?'flex':'none'; gen(); }; });
+  const VAR={both:'\\text{Both}',tot:'\\text{Total}',res:'\\text{Residual}',none:'\\text{None}'};
+  vshow.querySelectorAll('button').forEach(b=>{ b.innerHTML=kx(VAR[b.dataset.v]);
+    b.onclick=()=>{ vMode=b.dataset.v; vshow.querySelectorAll('button').forEach(x=>x.className=x===b?'on':''); render(); }; });
+
+  strengthEl.addEventListener('input',()=>{ syncStrength(); gen(); });
+  nEl.addEventListener('input',()=>{ syncN(); gen(); });
+  numR.addEventListener('change',()=>{ let v=parseFloat(numR.value); if(isFinite(v)){ v=Math.max(-1,Math.min(1,v)); strengthEl.value=Math.round(v*100); } syncStrength(); gen(); });
+  numN.addEventListener('change',()=>{ let v=parseInt(numN.value,10); if(isFinite(v)){ v=Math.max(8,Math.min(40,v)); nEl.value=v; } syncN(); gen(); });
+  outEl.addEventListener('change',gen);
+  document.getElementById('regen').addEventListener('click',()=>{ seed++; gen(); });
+  window.addEventListener('resize',()=>{ relayout(); render(); });
+
+  // render every static label as KaTeX
+  function renderStatic(){ Kin('\\text{Correlation and Goodness of Fit — Playground}', document.getElementById('title'));
+    document.querySelectorAll('.kl').forEach(el=>Kin(el.dataset.tex, el));
+    Kin('\\rho', document.getElementById('lblR')); Kin('n', document.getElementById('lblN'));
+    Kin('\\text{Fitted line}', document.getElementById('modellab'));
+    document.getElementById('regen').innerHTML=kx('\\text{Resample}');
+    syncStrength(); syncN(); }
+
+  renderStatic(); relayout(); applyTab(0); gen();
+})();
+</script>
+</body>
+</html>
