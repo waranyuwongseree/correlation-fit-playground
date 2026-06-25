@@ -129,7 +129,7 @@
       const beta=xe/xx; let ep=es.map((v,i)=>v-beta*xs[i]);
       const sd=a=>Math.sqrt(a.reduce((s,v)=>s+v*v,0)/(a.length||1))||1;
       const sx=sd(xs), se=sd(ep);
-      for(let i=0;i<N;i++){ const X=xs[i]/sx, E=ep[i]/se; pts.push({x:X, y:r*X+k*E}); }
+      for(let i=0;i<N;i++){ const X=xs[i]/sx, E=ep[i]/se; pts.push({x:0.7*X, y:r*X+k*E}); } // x,y different scale so cov,r,w1 are distinct (r and R^2 unchanged)
     } else {
       // curved: keep x and y inside the plot window so squares never overflow; exactly N points
       const mean=a=>a.reduce((s,v)=>s+v,0)/(a.length||1), sd=a=>Math.sqrt(a.reduce((s,v)=>s+v*v,0)/(a.length||1))||1;
@@ -189,12 +189,12 @@
       setQ(q3,L(-1,-1), S.mx+g*(plot.X0-S.mx), S.my+g*(plot.Y0-S.my), NT);
       setQ(q4,L(1,-1),  S.mx+g*(plot.X1-S.mx), S.my+g*(plot.Y0-S.my), NT); }
     setLegend([['rgba('+COL.pos+',.65)','(x-\\bar x)(y-\\bar y)>0:\\ \\text{raises } r',true],['rgba('+COL.neg+',.65)','(x-\\bar x)(y-\\bar y)<0:\\ \\text{lowers } r',true]]);
-    const SXY='\\textcolor{#2f6df6}{\\sum_i(x_i-\\bar x)(y_i-\\bar y)}';
+    const SXY='\\sum_i(x_i-\\bar x)(y_i-\\bar y)';
     const a=S.m.weights[0]||0, b=S.m.weights[1]||0;
     K('\\begin{aligned}'
-      +'\\mathrm{cov}(x,y)&=\\tfrac{1}{n}\\,'+SXY+'='+(S.sxy/S.n).toFixed(2)+'\\\\[2pt]'
-      +'r&=\\dfrac{'+SXY+'}{\\sqrt{\\sum_i(x_i-\\bar x)^2}\\,\\sqrt{\\sum_i(y_i-\\bar y)^2}}='+S.r.toFixed(2)+'\\\\[2pt]'
-      +'w_1&=\\dfrac{'+SXY+'}{\\sum_i(x_i-\\bar x)^2}='+b.toFixed(2)+'\\\\[2pt]'
+      +'\\textcolor{#2f6df6}{\\mathrm{cov}(x,y)}&=\\tfrac{1}{n}\\,'+SXY+'='+(S.sxy/S.n).toFixed(2)+'\\\\[2pt]'
+      +'r&=\\dfrac{\\textcolor{#2f6df6}{\\mathrm{cov}(x,y)}}{s_x\\,s_y}='+S.r.toFixed(2)+'\\\\[2pt]'
+      +'w_1&=\\dfrac{\\textcolor{#2f6df6}{\\mathrm{cov}(x,y)}}{s_x^2}='+b.toFixed(2)+'\\\\[2pt]'
       +'\\hat y&=w_0+w_1x='+a.toFixed(2)+(b>=0?'+':'')+b.toFixed(2)+'x'
       +'\\end{aligned}', eqtex);
     document.getElementById('eqlab').innerHTML='';
